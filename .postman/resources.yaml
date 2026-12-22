@@ -1,0 +1,9 @@
+workspace:
+  id: 15d1681e-7717-489d-85d6-7757f22dbc45
+
+# Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
+cloudResources:
+  collections:
+    ../postman/collections/Social App: 17491905-0ca8b2fa-92dc-4614-b66a-152a7e569c4c
+  environments:
+    ../postman/environments/Local.environment.yaml: 17491905-f272ab8f-23e7-4521-ac5e-77208aed47b4

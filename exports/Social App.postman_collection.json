@@ -1,0 +1,2275 @@
+{
+  "info": {
+    "name": "Social App",
+    "description": "# Social App API\n\nREST API for the Social App (Node.js, Express 5, MongoDB, Redis). This collection documents the **Users** module mounted at `{{baseUrl}}/users`.\n\n## Getting started\n\n1. Select the **Local** environment and set `email` to an inbox you can read (OTP codes are sent by email) and `password` to a value that matches the password rules.\n2. Run **Auth → Signup**, then copy the 6-digit code from the email into **Auth → Confirm email**.\n3. Run **Auth → Login**. Its test script stores `accessToken` and `refreshToken` in collection variables, so every protected request works right away.\n\n## Authentication\n\nProtected endpoints require `Authorization: Bearer <accessToken>`. The collection sends `{{accessToken}}` by default; public endpoints override it with *No Auth*.\n\n| Token | Lifetime | Used for |\n|---|---|---|\n| Access token | 30 minutes | Every protected endpoint |\n| Refresh token | 7 days | `POST /users/refresh-token` only |\n\nEach login creates a **session** (the JWT `jti`) stored in Redis for 7 days. A token is rejected with `401` when its session has been revoked (logout, password change/reset, account deletion), when the account is not confirmed, or when the user no longer exists.\n\n## OTP codes\n\nSignup confirmation and password reset send a 6-digit code by email.\n\n- A code expires after **5 minutes** and can be used once.\n- A new code can be requested at most once every **60 seconds** (`429` otherwise).\n- More than **5** code requests within 10 minutes blocks code requests (`429`) for 5 minutes; each further block lasts 5 minutes longer. Limits reset after a successful confirm/reset.\n\n## Responses\n\nAll successful responses share this envelope:\n\n```json\n{ \"data\": {}, \"status\": 200, \"msg\": \"Done\", \"timestamp\": \"2026-11-24T10:00:00.000Z\" }\n```\n\nAll errors share this envelope (`details` is present on validation errors only):\n\n```json\n{ \"msg\": \"validation error\", \"status\": 400, \"details\": [ { \"key\": \"body\", \"path\": [\"email\"], \"message\": \"Invalid email address\" } ] }\n```\n\n| Status | Meaning |\n|---|---|\n| 400 | Validation error or business rule violation (`msg` explains) |\n| 401 | Missing, invalid, expired or revoked token |\n| 403 | Account not confirmed or blocked |\n| 404 | User not found |\n| 409 | Email or username already taken |\n| 429 | OTP rate limit hit |\n\n## Enums\n\n| Field | Values |\n|---|---|\n| `gender` | `0` male, `1` female |\n| `provider` | `0` system, `1` google |\n| `role` | `0` user, `1` admin |",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Signup",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status 201', () => pm.response.to.have.status(201));",
+                  "const res = pm.response.json();",
+                  "if (res.data && res.data.user) pm.collectionVariables.set('userId', res.data.user._id);"
+                ]
+              }
+            }
+          ],
+          "id": "b3d4da87-e999-4e91-b8ed-9926215c2b06",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fullname\": \"Ahmed Ali\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\",\n  \"userName\": \"ahmed_ali\",\n  \"gender\": 0,\n  \"phone\": \"01000000000\",\n  \"age\": 25,\n  \"bio\": \"hello\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/signup",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "signup"
+              ]
+            },
+            "description": "Creates a new account and emails a 6-digit confirmation code. The account cannot log in until it is confirmed with **Confirm email**.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `fullname` | string | yes | exactly two words, each 2-20 chars, e.g. `Ahmed Ali` |\n| `email` | string | yes | valid email, must be unique |\n| `password` | string | yes | min 8 chars, at least one upper case, lower case, number and special char |\n| `confirmPassword` | string | yes | must equal `password` |\n| `userName` | string | yes | 3-30 chars, must be unique |\n| `gender` | number | yes | `0` male, `1` female |\n| `phone` | string | no | 10-15 chars, stored encrypted |\n| `age` | integer | no | 13-120 |\n| `bio` | string | no | max 300 chars |\n\nUnknown fields are rejected. The response never includes the password."
+          },
+          "response": [
+            {
+              "id": "90391187-268a-4c03-b703-ecc5ff04a8ff",
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fullname\": \"Ahmed Ali\",\n  \"email\": \"ahmed@example.com\",\n  \"password\": \"Pass@1234\",\n  \"confirmPassword\": \"Pass@1234\",\n  \"userName\": \"ahmed_ali\",\n  \"gender\": 0,\n  \"phone\": \"01000000000\",\n  \"age\": 25,\n  \"bio\": \"hello\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/signup",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "signup"
+                  ]
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"user\": {\n      \"_id\": \"6b01b46a3f7db8971a5bef20\",\n      \"firstName\": \"Ahmed\",\n      \"lastName\": \"Ali\",\n      \"email\": \"ahmed@example.com\",\n      \"phone\": \"01000000000\",\n      \"age\": 25,\n      \"gender\": 0,\n      \"provider\": 0,\n      \"role\": 0,\n      \"bio\": \"hello\",\n      \"userName\": \"ahmed_ali\",\n      \"createdAt\": \"2026-11-24T10:00:00.000Z\",\n      \"updatedAt\": \"2026-11-24T10:00:00.000Z\",\n      \"__v\": 0,\n      \"fullname\": \"Ahmed Ali\"\n    }\n  },\n  \"status\": 201,\n  \"msg\": \"user created, check your email to confirm your account\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-90391187-268a-4c03-b703-ecc5ff04a8ff"
+            },
+            {
+              "id": "9a7ed668-99ff-4dd8-b168-49d88919cd98",
+              "name": "400 Validation error",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"123\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/signup",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "signup"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"validation error\",\n  \"status\": 400,\n  \"details\": [\n    {\n      \"key\": \"body\",\n      \"path\": [\n        \"fullname\"\n      ],\n      \"message\": \"Invalid input: expected string, received undefined\"\n    },\n    {\n      \"key\": \"body\",\n      \"path\": [\n        \"email\"\n      ],\n      \"message\": \"Invalid email address\"\n    },\n    {\n      \"key\": \"body\",\n      \"path\": [\n        \"password\"\n      ],\n      \"message\": \"password must be 8+ chars with upper, lower, number and special char\"\n    }\n  ]\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-9a7ed668-99ff-4dd8-b168-49d88919cd98"
+            },
+            {
+              "id": "03420161-cb32-450d-be37-99c774a44ee6",
+              "name": "409 Email already exists",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fullname\": \"Ahmed Ali\",\n  \"email\": \"ahmed@example.com\",\n  \"password\": \"Pass@1234\",\n  \"confirmPassword\": \"Pass@1234\",\n  \"userName\": \"ahmed_ali\",\n  \"gender\": 0,\n  \"phone\": \"01000000000\",\n  \"age\": 25,\n  \"bio\": \"hello\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/signup",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "signup"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"email already exist\",\n  \"status\": 409\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-03420161-cb32-450d-be37-99c774a44ee6"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:02:15.000Z",
+          "uid": "17491905-b3d4da87-e999-4e91-b8ed-9926215c2b06"
+        },
+        {
+          "name": "Confirm email",
+          "id": "8f55c591-326a-4091-9024-315f8a94ac20",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"123456\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/confirm-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "confirm-email"
+              ]
+            },
+            "description": "Confirms the account using the 6-digit code emailed by **Signup** or **Resend confirm email**. The code is single-use and expires after 5 minutes.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | the account email |\n| `otp` | string | yes | exactly 6 digits |"
+          },
+          "response": [
+            {
+              "id": "958f3348-08ee-4820-9523-47e426dfd120",
+              "name": "200 Confirmed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"482913\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "confirm-email"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"email confirmed\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-958f3348-08ee-4820-9523-47e426dfd120"
+            },
+            {
+              "id": "e38f93f0-4129-4652-9b13-29bf28068526",
+              "name": "400 Invalid otp",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"000000\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "confirm-email"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"in-valid otp\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-e38f93f0-4129-4652-9b13-29bf28068526"
+            },
+            {
+              "id": "ac2b4a87-b6f3-433c-a52a-3253b5a71ce5",
+              "name": "400 Otp expired",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"482913\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "confirm-email"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"otp expired or not found\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-ac2b4a87-b6f3-433c-a52a-3253b5a71ce5"
+            },
+            {
+              "id": "3fc94d77-104d-46f9-9641-dd74682b4a54",
+              "name": "400 Already confirmed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"482913\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "confirm-email"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"email already confirmed\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-3fc94d77-104d-46f9-9641-dd74682b4a54"
+            },
+            {
+              "id": "7940a198-cb20-4c05-8bb0-4821c6a099cf",
+              "name": "404 User not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"nobody@example.com\",\n  \"otp\": \"482913\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "confirm-email"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"user not found\",\n  \"status\": 404\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-7940a198-cb20-4c05-8bb0-4821c6a099cf"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-8f55c591-326a-4091-9024-315f8a94ac20"
+        },
+        {
+          "name": "Resend confirm email",
+          "id": "3d1b1267-471b-415f-aa00-b60cd3b79f65",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/resend-confirm-email",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "resend-confirm-email"
+              ]
+            },
+            "description": "Sends a new confirmation code to an unconfirmed account. Subject to the OTP rate limits described in the collection overview.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | the account email |"
+          },
+          "response": [
+            {
+              "id": "6a0924ea-cc03-4718-99a0-d8ea532ab64c",
+              "name": "200 Otp sent",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/resend-confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "resend-confirm-email"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"otp sent\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-6a0924ea-cc03-4718-99a0-d8ea532ab64c"
+            },
+            {
+              "id": "a7385a0f-de2a-43d4-9c68-f1b0f15ebc17",
+              "name": "429 Cooldown",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/resend-confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "resend-confirm-email"
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"wait 42s before requesting a new code\",\n  \"status\": 429\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-a7385a0f-de2a-43d4-9c68-f1b0f15ebc17"
+            },
+            {
+              "id": "67d4188d-ee40-437b-aa98-408c499dec39",
+              "name": "429 Blocked",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/resend-confirm-email",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "resend-confirm-email"
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"too many requests, try again after 300s\",\n  \"status\": 429\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-67d4188d-ee40-437b-aa98-408c499dec39"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-3d1b1267-471b-415f-aa00-b60cd3b79f65"
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "if (res.data && res.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', res.data.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "id": "43ab67a6-b3fc-4728-9fed-78e17a6ed994",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "login"
+              ]
+            },
+            "description": "Logs in with email **or** username and returns an access/refresh token pair for a new session. The test script stores both tokens in collection variables.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `identifier` | string | yes | email or userName |\n| `password` | string | yes |  |\n\nAccounts created with a social provider get `400 use your provider`."
+          },
+          "response": [
+            {
+              "id": "7cd29d7b-96f6-4458-86ee-3350ba8c8188",
+              "name": "200 Logged in",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"ahmed@example.com\",\n  \"password\": \"Pass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "login"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfaWQiOiI2YjAxYjQ2YTNmN2RiODk3MWE1YmVmMjAifQ.access-signature\",\n    \"refreshToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfaWQiOiI2YjAxYjQ2YTNmN2RiODk3MWE1YmVmMjAifQ.refresh-signature\"\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-7cd29d7b-96f6-4458-86ee-3350ba8c8188"
+            },
+            {
+              "id": "7b2ce702-190e-442d-9917-54c160eb7dbb",
+              "name": "400 Invalid credentials",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"ahmed@example.com\",\n  \"password\": \"Wrong@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "login"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"invalid credentials\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-7b2ce702-190e-442d-9917-54c160eb7dbb"
+            },
+            {
+              "id": "608ed601-8bf4-418d-9894-29e3c3d35c53",
+              "name": "403 Email not confirmed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identifier\": \"ahmed@example.com\",\n  \"password\": \"Pass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/login",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "login"
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"confirm your email first\",\n  \"status\": 403\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-608ed601-8bf4-418d-9894-29e3c3d35c53"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:02:17.000Z",
+          "uid": "17491905-43ab67a6-b3fc-4728-9fed-78e17a6ed994"
+        },
+        {
+          "name": "Refresh token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "if (res.data && res.data.accessToken) {",
+                  "  pm.collectionVariables.set('accessToken', res.data.accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', res.data.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "id": "e61f7191-aec7-4fdd-bf66-00f08638d376",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{refreshToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/refresh-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "refresh-token"
+              ]
+            },
+            "description": "Exchanges a valid **refresh token** (sent as `Authorization: Bearer {{refreshToken}}`) for a new token pair. The session (`jti`) stays the same and its 7-day lifetime restarts. No body."
+          },
+          "response": [
+            {
+              "id": "e8b71252-e455-4d70-8ccf-9efa6b88b04a",
+              "name": "200 Refreshed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/refresh-token",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "refresh-token"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfaWQiOiI2YjAxYjQ2YTNmN2RiODk3MWE1YmVmMjAifQ.access-signature\",\n    \"refreshToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJfaWQiOiI2YjAxYjQ2YTNmN2RiODk3MWE1YmVmMjAifQ.refresh-signature\"\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-e8b71252-e455-4d70-8ccf-9efa6b88b04a"
+            },
+            {
+              "id": "882c855a-5cda-424b-afa2-e635534b78cc",
+              "name": "401 Invalid or revoked token",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/refresh-token",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "refresh-token"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"UnAuthorized\",\n  \"status\": 401\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-882c855a-5cda-424b-afa2-e635534b78cc"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:02:17.000Z",
+          "uid": "17491905-e61f7191-aec7-4fdd-bf66-00f08638d376"
+        },
+        {
+          "name": "Logout",
+          "id": "8d7f45d8-acf4-4fc5-9541-113002d9d833",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flag\": \"current\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "logout"
+              ]
+            },
+            "description": "Revokes sessions. Tokens of a revoked session are rejected with `401` immediately.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `flag` | string | no | `current` (default) revokes this session only; `all` revokes every session of the user |"
+          },
+          "response": [
+            {
+              "id": "a98e36e5-5881-44e9-9490-50983bd8cff3",
+              "name": "200 Logged out",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flag\": \"all\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/logout",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "logout"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"logged out\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-a98e36e5-5881-44e9-9490-50983bd8cff3"
+            },
+            {
+              "id": "cfd438cd-3534-4852-b4d6-4de8e6516ccc",
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"flag\": \"current\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/logout",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "logout"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"UnAuthorized\",\n  \"status\": 401\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-cfd438cd-3534-4852-b4d6-4de8e6516ccc"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-8d7f45d8-acf4-4fc5-9541-113002d9d833"
+        },
+        {
+          "name": "Forget password",
+          "id": "5d0d39cb-e6f0-4e54-b4fd-0bd40721f45a",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/forget-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "forget-password"
+              ]
+            },
+            "description": "Emails a 6-digit password reset code to a confirmed account. Subject to the OTP rate limits.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | the account email |"
+          },
+          "response": [
+            {
+              "id": "bf790910-08e4-4876-b0c8-0b0348304fbe",
+              "name": "200 Otp sent",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/forget-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "forget-password"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"otp sent\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-bf790910-08e4-4876-b0c8-0b0348304fbe"
+            },
+            {
+              "id": "dee41b26-3035-4423-a140-d0fc9883d2dc",
+              "name": "403 Email not confirmed",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/forget-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "forget-password"
+                  ]
+                }
+              },
+              "status": "Forbidden",
+              "code": 403,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"confirm your email first\",\n  \"status\": 403\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-dee41b26-3035-4423-a140-d0fc9883d2dc"
+            },
+            {
+              "id": "60403d85-8848-4eb4-8fbe-1ff0d0a20e68",
+              "name": "404 User not found",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"nobody@example.com\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/forget-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "forget-password"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"user not found\",\n  \"status\": 404\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-60403d85-8848-4eb4-8fbe-1ff0d0a20e68"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-5d0d39cb-e6f0-4e54-b4fd-0bd40721f45a"
+        },
+        {
+          "name": "Reset password",
+          "id": "2e43acdc-cc5b-4de8-888b-f9ac6952005b",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"otp\": \"123456\",\n  \"password\": \"{{password}}\",\n  \"confirmPassword\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "reset-password"
+              ]
+            },
+            "description": "Sets a new password using the code from **Forget password**. All sessions are revoked, so the user must log in again.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `email` | string | yes | the account email |\n| `otp` | string | yes | exactly 6 digits |\n| `password` | string | yes | min 8 chars, at least one upper case, lower case, number and special char |\n| `confirmPassword` | string | yes | must equal `password` |"
+          },
+          "response": [
+            {
+              "id": "924c2e5c-cd2e-4ada-8d7a-246e53d6fe63",
+              "name": "200 Password reset",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"482913\",\n  \"password\": \"NewPass@1234\",\n  \"confirmPassword\": \"NewPass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/reset-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "reset-password"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"password reset, login again\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-924c2e5c-cd2e-4ada-8d7a-246e53d6fe63"
+            },
+            {
+              "id": "7827f9cd-2b49-428b-b90f-5a63aca9ab26",
+              "name": "400 Invalid otp",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"ahmed@example.com\",\n  \"otp\": \"000000\",\n  \"password\": \"NewPass@1234\",\n  \"confirmPassword\": \"NewPass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/reset-password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "reset-password"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"in-valid otp\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-7827f9cd-2b49-428b-b90f-5a63aca9ab26"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-2e43acdc-cc5b-4de8-888b-f9ac6952005b"
+        }
+      ],
+      "id": "8b085f00-c5bc-4fcc-9f0d-775252d26f95",
+      "description": "Account lifecycle: sign up, confirm email, log in, refresh and revoke sessions, and recover a forgotten password. All endpoints here are public except **Refresh token** (refresh token) and **Logout** (access token).",
+      "createdAt": "2026-11-24T12:01:35.000Z",
+      "updatedAt": "2026-11-24T12:01:35.000Z",
+      "uid": "17491905-8b085f00-c5bc-4fcc-9f0d-775252d26f95"
+    },
+    {
+      "name": "Profile",
+      "item": [
+        {
+          "name": "Get my profile",
+          "id": "90f36817-3b2a-4555-b238-2e4c9888b6ee",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Returns the logged-in user. `phone` is returned decrypted; `password` is never returned."
+          },
+          "response": [
+            {
+              "id": "464d9fb6-dd17-40ca-8a0c-012dd5cb707f",
+              "name": "200 Profile",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"_id\": \"6b01b46a3f7db8971a5bef20\",\n    \"firstName\": \"Ahmed\",\n    \"lastName\": \"Ali\",\n    \"email\": \"ahmed@example.com\",\n    \"phone\": \"01000000000\",\n    \"age\": 25,\n    \"gender\": 0,\n    \"provider\": 0,\n    \"role\": 0,\n    \"bio\": \"hello\",\n    \"userName\": \"ahmed_ali\",\n    \"createdAt\": \"2026-11-24T10:00:00.000Z\",\n    \"updatedAt\": \"2026-11-24T10:00:00.000Z\",\n    \"__v\": 0,\n    \"fullname\": \"Ahmed Ali\",\n    \"confirmedAt\": \"2026-11-24T10:00:00.000Z\"\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-464d9fb6-dd17-40ca-8a0c-012dd5cb707f"
+            },
+            {
+              "id": "63adc0b4-d2df-4c85-b873-c9bd757f718f",
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"UnAuthorized\",\n  \"status\": 401\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-63adc0b4-d2df-4c85-b873-c9bd757f718f"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:02:20.000Z",
+          "uid": "17491905-90f36817-3b2a-4555-b238-2e4c9888b6ee"
+        },
+        {
+          "name": "Update profile",
+          "id": "b6f1eb54-7542-470a-bae7-d8070b757c4c",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bio\": \"updated bio\",\n  \"age\": 26\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Partially updates the logged-in user. Send at least one field; omitted fields are unchanged. Email and password cannot be changed here.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `fullname` | string | no | exactly two words; updates `firstName` and `lastName` |\n| `userName` | string | no | 3-30 chars, must be unique |\n| `phone` | string | no | 10-15 chars |\n| `age` | integer | no | 13-120 |\n| `gender` | number | no | `0` male, `1` female |\n| `bio` | string | no | max 300 chars |"
+          },
+          "response": [
+            {
+              "id": "cae991aa-51e2-400c-96d9-262af7b9226d",
+              "name": "200 Updated",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"bio\": \"updated bio\",\n  \"age\": 26\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"user\": {\n      \"_id\": \"6b01b46a3f7db8971a5bef20\",\n      \"firstName\": \"Ahmed\",\n      \"lastName\": \"Ali\",\n      \"email\": \"ahmed@example.com\",\n      \"phone\": \"01000000000\",\n      \"age\": 26,\n      \"gender\": 0,\n      \"provider\": 0,\n      \"role\": 0,\n      \"bio\": \"updated bio\",\n      \"userName\": \"ahmed_ali\",\n      \"createdAt\": \"2026-11-24T10:00:00.000Z\",\n      \"updatedAt\": \"2026-11-24T10:00:00.000Z\",\n      \"__v\": 0,\n      \"fullname\": \"Ahmed Ali\",\n      \"confirmedAt\": \"2026-11-24T10:00:00.000Z\"\n    }\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-cae991aa-51e2-400c-96d9-262af7b9226d"
+            },
+            {
+              "id": "5a3fc235-6630-4043-8373-c9c295d7a095",
+              "name": "400 Empty body",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"validation error\",\n  \"status\": 400,\n  \"details\": [\n    {\n      \"key\": \"body\",\n      \"path\": [],\n      \"message\": \"at least one field is required\"\n    }\n  ]\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-5a3fc235-6630-4043-8373-c9c295d7a095"
+            },
+            {
+              "id": "a76de2f9-4b40-4bab-8f64-9f0898afadff",
+              "name": "409 Username taken",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"userName\": \"mona_ali\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"username already exist\",\n  \"status\": 409\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-a76de2f9-4b40-4bab-8f64-9f0898afadff"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-b6f1eb54-7542-470a-bae7-d8070b757c4c"
+        },
+        {
+          "name": "Update password",
+          "id": "240a44c7-6df0-4bad-a9b4-578edcf6c4b7",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"oldPassword\": \"{{password}}\",\n  \"password\": \"NewPass@1234\",\n  \"confirmPassword\": \"NewPass@1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/me/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "password"
+              ]
+            },
+            "description": "Changes the password of the logged-in user. Every **other** session is revoked; the current session stays valid.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `oldPassword` | string | yes | current password |\n| `password` | string | yes | min 8 chars, at least one upper case, lower case, number and special char; must differ from `oldPassword` |\n| `confirmPassword` | string | yes | must equal `password` |"
+          },
+          "response": [
+            {
+              "id": "f0ad9f35-e871-4c53-84f3-9dcdc4b4bc8c",
+              "name": "200 Password updated",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"oldPassword\": \"Pass@1234\",\n  \"password\": \"NewPass@1234\",\n  \"confirmPassword\": \"NewPass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/me/password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me",
+                    "password"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"password updated, other devices logged out\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-f0ad9f35-e871-4c53-84f3-9dcdc4b4bc8c"
+            },
+            {
+              "id": "31c0d147-5362-4940-90c6-87b316ba154e",
+              "name": "400 Wrong old password",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"oldPassword\": \"Wrong@1234\",\n  \"password\": \"NewPass@1234\",\n  \"confirmPassword\": \"NewPass@1234\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "http://localhost:3000/users/me/password",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me",
+                    "password"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"old password is incorrect\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-31c0d147-5362-4940-90c6-87b316ba154e"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-240a44c7-6df0-4bad-a9b4-578edcf6c4b7"
+        },
+        {
+          "name": "Upload profile image",
+          "id": "7c57efa0-6508-4f8a-8404-68e58d0ab1c7",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "type": "file",
+                  "key": "image",
+                  "src": "",
+                  "description": "Profile image file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/users/profile-image",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "profile-image"
+              ]
+            },
+            "description": "Uploads the profile image as `multipart/form-data` in the `image` field. The file is stored under `uploads/profileImages/<userId>/` and served statically at `{{baseUrl}}/<profileImage>`.\n\n| Field | Type | Required | Rules |\n|---|---|---|---|\n| `image` | file | yes | single file |"
+          },
+          "response": [
+            {
+              "id": "9eb8f419-1247-4937-afd2-4d9f501ef179",
+              "name": "200 Uploaded",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/profile-image",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "profile-image"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"profileImage\": \"uploads/profileImages/6b01b46a3f7db8971a5bef20/ahmed_ali_1764000000000_avatar.png\"\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-9eb8f419-1247-4937-afd2-4d9f501ef179"
+            },
+            {
+              "id": "e7a17622-1f2e-42de-b9a1-231875315d09",
+              "name": "400 Image missing",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/profile-image",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "profile-image"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"image is required\",\n  \"status\": 400\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-e7a17622-1f2e-42de-b9a1-231875315d09"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-7c57efa0-6508-4f8a-8404-68e58d0ab1c7"
+        },
+        {
+          "name": "Share profile",
+          "id": "84e5922d-52ac-4010-aa04-07e27f613b98",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/profile/:userId",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "profile",
+                ":userId"
+              ],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "MongoDB ObjectId of the user"
+                }
+              ]
+            },
+            "description": "Public profile of any active user, for sharing. Returns only `firstName`, `lastName`, `userName`, `profileImage`, `bio` and `gender`. No token required.\n\n| Path variable | Rules |\n|---|---|\n| `userId` | valid MongoDB ObjectId |"
+          },
+          "response": [
+            {
+              "id": "27f2f496-4de7-4983-b143-840625c97e15",
+              "name": "200 Public profile",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/profile/6b01b46a3f7db8971a5bef20",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "profile",
+                    "6b01b46a3f7db8971a5bef20"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {\n    \"user\": {\n      \"_id\": \"6b01b46a3f7db8971a5bef20\",\n      \"firstName\": \"Ahmed\",\n      \"lastName\": \"Ali\",\n      \"userName\": \"ahmed_ali\",\n      \"bio\": \"hello\",\n      \"gender\": 0,\n      \"fullname\": \"Ahmed Ali\"\n    }\n  },\n  \"status\": 200,\n  \"msg\": \"Done\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-27f2f496-4de7-4983-b143-840625c97e15"
+            },
+            {
+              "id": "98948a80-0076-4911-96ff-6ec09e6451cb",
+              "name": "400 Invalid id",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/profile/123",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "profile",
+                    "123"
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"validation error\",\n  \"status\": 400,\n  \"details\": [\n    {\n      \"key\": \"params\",\n      \"path\": [\n        \"userId\"\n      ],\n      \"message\": \"in-valid id\"\n    }\n  ]\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-98948a80-0076-4911-96ff-6ec09e6451cb"
+            },
+            {
+              "id": "a7638fd9-08b3-4920-aa64-67c66c028379",
+              "name": "404 Not found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/profile/6b01b46a3f7db8971a5bef20",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "profile",
+                    "6b01b46a3f7db8971a5bef20"
+                  ]
+                }
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"user not found\",\n  \"status\": 404\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-a7638fd9-08b3-4920-aa64-67c66c028379"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:08:40.000Z",
+          "uid": "17491905-84e5922d-52ac-4010-aa04-07e27f613b98"
+        },
+        {
+          "name": "Delete account",
+          "id": "96ad7422-148f-425c-82ef-7859b1df533b",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "description": "Soft-deletes the logged-in account (sets `deletedAt`) and revokes all its sessions. The account then behaves as non-existent: it cannot log in and its public profile returns `404`."
+          },
+          "response": [
+            {
+              "id": "b121dd53-3e16-413f-aa6d-5a1da151262d",
+              "name": "200 Deleted",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"data\": {},\n  \"status\": 200,\n  \"msg\": \"account deleted\",\n  \"timestamp\": \"2026-11-24T10:00:00.000Z\"\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-b121dd53-3e16-413f-aa6d-5a1da151262d"
+            },
+            {
+              "id": "9825a82b-9a7d-4724-86ea-125f6e720969",
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "http://localhost:3000/users/me",
+                  "protocol": "http",
+                  "host": [
+                    "localhost"
+                  ],
+                  "port": "3000",
+                  "path": [
+                    "users",
+                    "me"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "cookie": [],
+              "responseTime": null,
+              "body": "{\n  \"msg\": \"UnAuthorized\",\n  \"status\": 401\n}",
+              "createdAt": "2026-11-24T12:01:36.000Z",
+              "updatedAt": "2026-11-24T12:01:36.000Z",
+              "uid": "17491905-9825a82b-9a7d-4724-86ea-125f6e720969"
+            }
+          ],
+          "createdAt": "2026-11-24T12:01:35.000Z",
+          "updatedAt": "2026-11-24T12:02:22.000Z",
+          "uid": "17491905-96ad7422-148f-425c-82ef-7859b1df533b"
+        }
+      ],
+      "id": "2287240b-9dbc-4cb7-9e3c-80b5c54b8f67",
+      "description": "Endpoints for the logged-in user's own profile (access token required), plus the public **Share profile** endpoint.",
+      "createdAt": "2026-11-24T12:01:35.000Z",
+      "updatedAt": "2026-11-24T12:01:35.000Z",
+      "uid": "17491905-2287240b-9dbc-4cb7-9e3c-80b5c54b8f67"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "userId",
+      "value": ""
+    }
+  ]
+}
